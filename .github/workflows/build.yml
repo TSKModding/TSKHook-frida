@@ -54,12 +54,21 @@ jobs:
 
       - name: Get APK version
         id: get_apk_version
+        shell: bash
         run: |
-          apk_version=$(curl -s https://api.store.games.dmm.com/freeapp/705566 | jq -r '.free_appinfo.app_version_name')
-          echo "apk_version=$apk_version" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          apk_version=$(curl -fsSL --retry 3 https://api.store.games.dmm.com/freeapp/705566 |
+            jq -er '.free_appinfo.app_version_name // ""')
+          if [[ -z "$apk_version" || "$apk_version" == "null" ]]; then
+            echo "DMM returned no APK version. Skipping build and release."
+            exit 0
+          fi
+
+          echo "apk_version=$apk_version" >> "$GITHUB_OUTPUT"
 
       - name: Compare versions
         id: compare_versions
+        if: steps.get_apk_version.outputs.apk_version != ''
         run: |
           release_version=${{ steps.get_release_version.outputs.release_version }}
           apk_version=${{ steps.get_apk_version.outputs.apk_version }}
