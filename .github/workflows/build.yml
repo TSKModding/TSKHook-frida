@@ -169,15 +169,16 @@ jobs:
       - name: Install v17 Dependencies
         run: |
           sudo apt update
-          sudo apt install gzip apktool -y
+          sudo apt install gzip xz-utils apktool -y
           python -m pip install -r requirements.txt --user
           npm i
 
       - name: Get Frida v17
         run: |
-          curl -L -o gadget-android-arm64.so.gz "https://github.com/c0re100/Florida/releases/download/17.6.2/florida-gadget-17.6.2-android-arm64.so.gz"
-          gzip -d gadget-android-arm64.so.gz
-          cp gadget-android-arm64.so ./frida/gadget-android-arm64.so
+          curl -fsSL --retry 3 -o frida-gadget-17.32.3-android-arm64.so.xz \
+            https://github.com/frida/frida/releases/download/17.32.3/frida-gadget-17.32.3-android-arm64.so.xz
+          echo 'de1d6a38eae89605f2df9cfb20cb082c10a2f20599094d789558a4259e00353e  frida-gadget-17.32.3-android-arm64.so.xz' | sha256sum -c -
+          xz -dc frida-gadget-17.32.3-android-arm64.so.xz > frida/gadget-android-arm64.so
 
       - name: Run build script
         env:
