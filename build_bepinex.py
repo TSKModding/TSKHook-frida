@@ -30,8 +30,8 @@ DIST = Path("dist/bepinex")
 # These Gitea releases have neither SHA256SUMS.txt nor API asset digests.
 TSKHOOK_CHECKSUMS = {
     "v2.0.0": {
-        "TSKHook_v2.0.0.zip": "3650a6eb6626b64d677883f0c16d29ceeeeb91797c859473f3b74ca6c83f421d",
-        UPDATER: "6dc9a38373cffb5158ec6a06efc51bd239366d15346092abd489ce2404af051d",
+        "TSKHook_v2.0.0.zip": "047a2987465e98b2d9f593d5c15bda7bce96ca3ec2c5ebef3260ca913dfeb502",
+        UPDATER: "c14257ed4b8184c7fe8eb5d5316bf4470c839649fc597682f1c6b09d5a6fe5dc",
     },
     "v1.2.0": {
         "TSKHook_v1.2.0.zip": "9484d6a9652f53a738fddf169399545baf7b4a1b2f4d2239986b8321086dcbc8",
