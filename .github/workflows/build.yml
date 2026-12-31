@@ -166,7 +166,7 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        if: ${{ env.act }}
+        if: ${{ env.act || env.BUILD_BEPINEX == 'true' }}
         uses: android-actions/setup-android@v4
 
       - name: Install Android build-tools
