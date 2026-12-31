@@ -33,10 +33,6 @@ TSKHOOK_CHECKSUMS = {
         "TSKHook_v2.0.0.zip": "047a2987465e98b2d9f593d5c15bda7bce96ca3ec2c5ebef3260ca913dfeb502",
         UPDATER: "c14257ed4b8184c7fe8eb5d5316bf4470c839649fc597682f1c6b09d5a6fe5dc",
     },
-    "v1.2.0": {
-        "TSKHook_v1.2.0.zip": "9484d6a9652f53a738fddf169399545baf7b4a1b2f4d2239986b8321086dcbc8",
-        UPDATER: "7e202cc8b774fc0ccb1edb187a8fc5be0bd08401a4237b388cf0530c4533cf04",
-    },
     "v1.0.0": {
         UI: "737439615db152bb9123a0d13e0f4be390724a22d0715d12b59698e39268a77e",
     },
