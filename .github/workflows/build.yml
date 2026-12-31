@@ -246,9 +246,10 @@ jobs:
           test -s "$stable"
           notes=$(printf '%s\n' \
             '下載前請先查看[注意事項](https://github.com/TSKModding/TSKHook-frida?tab=readme-ov-file#%E6%B3%A8%E6%84%8F)：' \
-            '- `*_translation.apk`：Frida v17 主要版本' \
-            '- `*_translation_v16.apk`：Frida v16 舊裝置相容版本' \
-            '- `*_translation_bepinex.apk`：BepInEx on Android 實驗性版本')
+            '- `*_translation.apk`：Frida v17 主要版本（僅劇情翻譯）' \
+            '- `*_translation_v16.apk`：Frida v16 舊裝置相容版本（僅劇情翻譯）' \
+            '- `*_translation_bepinex.apk`：BepInEx on Android 實驗性版本（同步 PC 版 TSKHook v2，支援 UI／角色／技能／裝備／Sister／劇情翻譯；可由 Frida 版直接覆蓋安裝）' \
+            '  - 首次開啟會詢問儲存空間模式，**建議選擇「共用儲存空間」**（選私有模式每次啟動都會重新詢問），並會在背景自動下載核心與 UI 翻譯包，若首次進入未即時生效請重開遊戲一次。')
           "$RELEASE_CLI" release create "v${APK_VERSION}" "$stable" --target "$(git rev-parse HEAD)" --notes "$notes"
 
       # Keep master and the original DMM APK in place for the BepInEx build.
