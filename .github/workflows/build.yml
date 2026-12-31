@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '50 * * * *'
 
+env:
+  TSKHOOK_TAG: v2.0.0
+
 jobs:
   check_apk_version:
     runs-on: ubuntu-latest
@@ -12,6 +15,7 @@ jobs:
       match: ${{ steps.compare_versions.outputs.match }}
       release_version: ${{ steps.get_release_version.outputs.release_version }}
       apk_version: ${{ steps.get_apk_version.outputs.apk_version }}
+      bepinex: ${{ steps.updater.outputs.ready }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -79,15 +83,51 @@ jobs:
             echo "match=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: Check GitHub for the TSKHook updater and missing APK
+        if: github.server_url == 'https://github.com' && steps.get_apk_version.outputs.apk_version != ''
+        id: updater
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_VERSION: ${{ steps.get_apk_version.outputs.apk_version }}
+          MATCH: ${{ steps.compare_versions.outputs.match }}
+        run: |
+          if [[ "$MATCH" == true ]]; then
+            # Only fill in a missing test APK after both Frida builds are published.
+            files=$(gh release view "v$APK_VERSION" --json assets --jq '.assets[] | select(.size > 0) | .name')
+            prefix="tsk_dmm_${APK_VERSION}_translation"
+            if grep -Fxq "${prefix}_bepinex.apk" <<< "$files" ||
+               ! grep -Fxq "${prefix}.apk" <<< "$files" ||
+               ! grep -Fxq "${prefix}_v16.apk" <<< "$files"; then
+              exit 0
+            fi
+          fi
+
+          assets=$(gh api --paginate "repos/TSKModding/TSKHook/releases" --jq '
+            .[] | select(.draft == false) | .tag_name as $tag |
+            .assets[] | select(.size > 0) | $tag + "/" + .name')
+          if grep -Fxq -e "$TSKHOOK_TAG/TSKHook.Updater.dll" -e "$TSKHOOK_TAG/TSKHook_$TSKHOOK_TAG.zip" <<< "$assets"; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Waiting for TSKModding/TSKHook $TSKHOOK_TAG on GitHub. Frida releases can proceed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build_and_release:
     permissions:
       contents: write
     needs: check_apk_version
-    if: needs.check_apk_version.outputs.match == 'false'
+    if: needs.check_apk_version.outputs.match == 'false' || needs.check_apk_version.outputs.bepinex == 'true'
     runs-on: ubuntu-latest
+    env:
+      APK_VERSION: ${{ needs.check_apk_version.outputs.apk_version }}
+      BUILD_FRIDA: ${{ needs.check_apk_version.outputs.match == 'false' }}
+      BUILD_BEPINEX: ${{ github.server_url != 'https://github.com' || needs.check_apk_version.outputs.bepinex == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Github CLI
         if: ${{ env.act }}
@@ -134,6 +174,7 @@ jobs:
         run: sdkmanager "build-tools;35.0.0"
 
       - name: Use Ubuntu country mirror
+        if: env.BUILD_FRIDA == 'true'
         shell: bash
         run: |
           . /etc/os-release
@@ -167,6 +208,7 @@ jobs:
           done
 
       - name: Install v17 Dependencies
+        if: env.BUILD_FRIDA == 'true'
         run: |
           sudo apt update
           sudo apt install gzip xz-utils apktool -y
@@ -174,62 +216,136 @@ jobs:
           npm i
 
       - name: Get Frida v17
+        if: env.BUILD_FRIDA == 'true'
         run: |
           curl -fsSL --retry 3 -o frida-gadget-17.32.3-android-arm64.so.xz \
             https://github.com/frida/frida/releases/download/17.32.3/frida-gadget-17.32.3-android-arm64.so.xz
           echo 'de1d6a38eae89605f2df9cfb20cb082c10a2f20599094d789558a4259e00353e  frida-gadget-17.32.3-android-arm64.so.xz' | sha256sum -c -
           xz -dc frida-gadget-17.32.3-android-arm64.so.xz > frida/gadget-android-arm64.so
 
-      - name: Run build script
+      - name: Build the stable Frida v17 APK
+        if: env.BUILD_FRIDA == 'true'
+        shell: bash
         env:
-          KEYSTORE: ${{secrets.KEYSTORE}}
+          KEYSTORE: ${{ secrets.KEYSTORE }}
         run: |
+          trap 'rm -f -- tsk.keystore' EXIT
           python build.py
 
-      - name: Upload v17 APK to release
+      - name: Publish the stable Frida APK
+        if: env.BUILD_FRIDA == 'true'
+        shell: bash
         env:
-          APK_VERSION: ${{ needs.check_apk_version.outputs.apk_version }}
           GH_TOKEN: ${{ github.token }}
           GITEA_TOKEN: ${{ github.token }}
           GITEA_CLI_HOST: ${{ github.server_url }}
           GITEA_CLI_REPO: ${{ github.repository }}
         run: |
-          new_version="v${APK_VERSION}"
-          "$RELEASE_CLI" release create "$new_version" dist/*.apk --target "$(git rev-parse HEAD)" --notes "為免造成不必要的維護成本，v17不再分割成兩個版本
+          set -euo pipefail
+          stable="dist/tsk_dmm_${APK_VERSION}_translation.apk"
+          test -s "$stable"
+          "$RELEASE_CLI" release create "v${APK_VERSION}" "$stable" --target "$(git rev-parse HEAD)" --notes "為免造成不必要的維護成本，v17不再分割成兩個版本
           v17替代版本已成為主要版本
           按此查看[注意事項](https://github.com/TSKModding/TSKHook-frida?tab=readme-ov-file#%E6%B3%A8%E6%84%8F)"
 
+      # Keep master and the original DMM APK in place for the BepInEx build.
       - name: Checkout Frida v16 code
+        if: env.BUILD_FRIDA == 'true'
         uses: actions/checkout@v4
         with:
-          token: '${{ github.token }}'
           ref: v16
+          path: frida-v16
+          persist-credentials: false
 
-      - name: Install v16 Dependencies
+      - name: Install Frida v16 dependencies
+        if: env.BUILD_FRIDA == 'true'
+        working-directory: frida-v16
         run: |
           python -m pip install -r requirements.txt --user
           npm i
 
-      - name: Get Frida gadget v16
+      - name: Prepare Frida v16 inputs
+        if: env.BUILD_FRIDA == 'true'
+        working-directory: frida-v16
+        shell: bash
         run: |
-          curl -L -o gadget-android-arm64.so.gz "https://github.com/Ylarod/Florida/releases/download/16.6.3/florida-gadget-16.6.3-android-arm64.so.gz"
-          gzip -d gadget-android-arm64.so.gz
-          cp gadget-android-arm64.so ./frida/gadget-android-arm64.so
+          set -euo pipefail
+          mkdir -p apk res
+          cp "../apk/${APK_VERSION}.apk" apk/
+          cp ../res/notosanscjktc res/
+          curl -fsSL --retry 3 \
+            https://github.com/Ylarod/Florida/releases/download/16.6.3/florida-gadget-16.6.3-android-arm64.so.gz \
+            | gzip -dc > frida/gadget-android-arm64.so
 
-      - name: Run build script
+      - name: Build the Frida v16 APK
+        if: env.BUILD_FRIDA == 'true'
+        working-directory: frida-v16
+        shell: bash
         env:
-          KEYSTORE: ${{secrets.KEYSTORE}}
+          KEYSTORE: ${{ secrets.KEYSTORE }}
         run: |
-          sed -i -e 's/_translation/_translation_v16/g' build.py
+          trap 'rm -f -- tsk.keystore' EXIT
           python build.py
 
-      - name: Upload v16 APK to release
+      - name: Attach the Frida v16 APK to the same release
+        if: env.BUILD_FRIDA == 'true'
+        shell: bash
         env:
-          APK_VERSION: ${{ needs.check_apk_version.outputs.apk_version }}
           GH_TOKEN: ${{ github.token }}
           GITEA_TOKEN: ${{ github.token }}
           GITEA_CLI_HOST: ${{ github.server_url }}
           GITEA_CLI_REPO: ${{ github.repository }}
         run: |
-          new_version="v${APK_VERSION}"
-          "$RELEASE_CLI" release upload "$new_version" dist/*.apk
+          set -euo pipefail
+          apk="dist/tsk_dmm_${APK_VERSION}_translation_v16.apk"
+          mv "frida-v16/dist/tsk_dmm_${APK_VERSION}_translation.apk" "$apk"
+          "$RELEASE_CLI" release upload "v${APK_VERSION}" "$apk"
+
+      # Both Frida APKs are available even if the test build fails.
+      - name: Install ICU for the BepInEx interop generator
+        if: github.server_url != 'https://github.com'
+        shell: bash
+        run: |
+          apt=(apt-get)
+          if (( EUID != 0 )); then apt=(sudo apt-get); fi
+          "${apt[@]}" install -y --no-install-recommends libicu-dev
+
+      - uses: actions/setup-dotnet@v5
+        if: env.BUILD_BEPINEX == 'true'
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Android Build Tools for BepInEx
+        if: env.BUILD_BEPINEX == 'true'
+        run: sdkmanager "build-tools;35.0.1"
+
+      - name: Build the BepInEx test APK
+        if: env.BUILD_BEPINEX == 'true'
+        shell: bash
+        run: |
+          args=(--updater-only --bepinex-tag v6.0.0-android.6 --tskhook-tag "$TSKHOOK_TAG")
+          if [[ "$BUILD_FRIDA" == true ]]; then
+            args+=(--apk "apk/${APK_VERSION}.apk")
+          fi
+          python build_bepinex.py "${args[@]}" --unsigned
+
+      - name: Sign the BepInEx APK and verify the Frida certificate
+        if: env.BUILD_BEPINEX == 'true'
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: python build_bepinex.py --updater-only --sign-only dist/bepinex/unsigned.apk
+
+      - name: Attach the BepInEx test APK to the same release
+        if: env.BUILD_BEPINEX == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITEA_TOKEN: ${{ github.token }}
+          GITEA_CLI_HOST: ${{ github.server_url }}
+          GITEA_CLI_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          apk="dist/tsk_dmm_${APK_VERSION}_translation_bepinex.apk"
+          mv "dist/bepinex/tsk_dmm_${APK_VERSION}_bepinex_test.apk" "$apk"
+          "$RELEASE_CLI" release upload "v${APK_VERSION}" "$apk"

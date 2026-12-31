@@ -1,0 +1,85 @@
+name: Test BepInEx.Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      bepinex_tag:
+        description: EveFC/BepInEx.Android release tag with runtime, launcher and tools
+        required: true
+        type: string
+        default: v6.0.0-android.6
+      tskhook_tag:
+        description: TSKHook release tag (uses the ZIP if the updater DLL is missing)
+        required: true
+        type: string
+        default: v2.0.0
+      bundle_ui:
+        description: Bundle the Android zh-TW UI pack (first launch still needs the core and font)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test_apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install ICU for the .NET interop generator
+        if: github.server_url != 'https://github.com'
+        shell: bash
+        run: |
+          apt=(apt-get)
+          if (( EUID != 0 )); then apt=(sudo apt-get); fi
+          "${apt[@]}" update
+          "${apt[@]}" install -y --no-install-recommends libicu-dev
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android Build Tools
+        run: sdkmanager "build-tools;35.0.1"
+
+      - name: Build and verify the unsigned ARM64 APK
+        shell: bash
+        env:
+          BEPINEX_TAG: ${{ github.event.inputs.bepinex_tag }}
+          TSKHOOK_TAG: ${{ github.event.inputs.tskhook_tag }}
+          BUNDLE_UI: ${{ github.event.inputs.bundle_ui }}
+        run: |
+          args=(--updater-only --bepinex-tag "$BEPINEX_TAG" --tskhook-tag "$TSKHOOK_TAG")
+          if [[ "$BUNDLE_UI" == "true" ]]; then
+            args+=(--bundle-ui)
+          fi
+          python build_bepinex.py "${args[@]}" --unsigned
+
+      - name: Sign with the existing TSKHook-frida key and verify the certificate
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: python build_bepinex.py --updater-only --sign-only dist/bepinex/unsigned.apk
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TSK-BepInEx-ARM64-test-${{ github.run_id }}
+          path: dist/bepinex/tsk_dmm_*_bepinex*_test.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
