@@ -1,6 +1,6 @@
 ﻿# TSKHook-frida
 
-### 利用Frida實裝[TSKHook](https://github.com/TSKModding/TSKHook)的翻譯功能
+### 利用Frida/[BepInEx.Android](https://github.com/EveFC/BepInEx.Android)實裝[TSKHook](https://github.com/TSKModding/TSKHook)的翻譯功能
 ### 只適用於Android 64bit裝置 (請注意: 不支援模擬器)
 
 ## 下載
@@ -11,7 +11,7 @@
 
 ### *注意*
 
-### **目前有2個不同版本**
+### **目前有3個不同版本**
 
 #### 第一個為主要版本，檔名只帶有`translation`
 
@@ -46,6 +46,20 @@
 `adb shell pm dump com.google.android.art | findstr version`
 
 當兩者皆無法使用時，請到[Discord群](https://discord.gg/XAgHS4zAAk)回報，總之切勿抱有期望，只能說愛莫能助。
+
+#### 第三個為BepInEx on Android版本，檔名帶有`bepinex`
+
+**目前為實驗性版本，以測試BepInEx on Android方案的可行性。**
+
+理論上支援Android 9及以上(魔改廠商例外)。
+
+如果無法使用，請到[Discord群](https://discord.gg/XAgHS4zAAk)回報並提供錯誤報告(`BepInEx-report.txt`)。
+
+開啟遊戲時可選擇儲存空間模式：
+- **共用儲存空間（建議）**：Android 11以上允許「所有檔案存取權」（Android 9–10允許儲存空間權限），檔案會放在內部儲存空間的`BepInEx_Android/jp.co.fanzagames.twinklestarknightsx_a/BepInEx/`（完整路徑為`/storage/emulated/0/BepInEx_Android/jp.co.fanzagames.twinklestarknightsx_a/BepInEx/`）。發生閃退時，**重新開啟遊戲一次**即可在該資料夾內取得`BepInEx-report.txt`，也方便自行查看log或設定檔。
+- **私有儲存空間（不需權限）**：檔案會放在`Android/data/jp.co.fanzagames.twinklestarknightsx_a/files/BepInEx/`（新版Android較難直接進入，且之後每次開啟遊戲都會再次詢問儲存空間）。即使使用私有模式，仍可在閃退後重開遊戲的提示視窗點選**Share report**／**Save**，或長按遊戲圖示選擇**Crash report**直接匯出錯誤報告。
+
+**當測試一段時間後，沒發現大問題的話，BepInEx on Android將會成為主要版本，並正式取代frida版本。**
 
 ## 編譯
 
